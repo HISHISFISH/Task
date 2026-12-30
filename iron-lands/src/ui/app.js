@@ -480,10 +480,13 @@ function progressList(items, limit = 99) {
 function loadChart(rows, key, title, show = (v) => v) {
   const max = Math.max(...rows.flat().map((t) => t[key]), 0);
   if (!max) return '';
-  return `<h3>${title}</h3><div class="scroll"><div class="chart${rows[0].length > 6 ? ' long' : ''}">${rows[0].map((_, i) => `<div class="cg"><div class="cb">${[0, 1].map((p) => {
-    const v = rows[p][i]?.[key] || 0;
-    return `<i class="b${p}" style="height:${(v / max) * 100}%"><em>${v ? show(v) : ''}</em></i>`;
-  }).join('')}</div><small>${rows[0][i].turn}</small></div>`).join('')}</div></div>`;
+  const group = (_, i) => {
+    const v = [0, 1].map((p) => rows[p][i]?.[key] || 0), top = Math.max(...v);
+    // Числа одне під одним над вищим стовпчиком: поруч вони на вузькому екрані злипалися б.
+    const nums = top ? `<span style="bottom:${(top / max) * 100}%">${v.map((x, p) => `<em class="t${p}">${show(x)}</em>`).join('')}</span>` : '';
+    return `<div class="cg"><div class="cb">${v.map((x, p) => `<i class="b${p}" style="height:${(x / max) * 100}%"></i>`).join('')}${nums}</div><small>${rows[0][i].turn}</small></div>`;
+  };
+  return `<h3>${title}</h3><div class="scroll"><div class="chart${rows[0].length > 6 ? ' long' : ''}">${rows[0].map(group).join('')}</div></div>`;
 }
 
 // Запасний шлях, якщо телефон не дав ні скопіювати, ні зберегти: текст можна виділити вручну.

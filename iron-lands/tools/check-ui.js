@@ -4,7 +4,11 @@
 
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
-import { replay } from '../src/season.js';
+import { createSeason, act, replay } from '../src/season.js';
+import { seasonLog } from '../src/log.js';
+import { EXERCISES } from '../src/exercises.js';
+import { LONG_SEASON } from '../src/rules.js';
+import { blankSave } from '../src/ui/store.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL_ = new URL('../dist/index.html', import.meta.url).href;
@@ -189,7 +193,24 @@ async function cloudSaves() {
   return 'збереження: база, очищений телефон, без мережі, без прав';
 }
 
+// Завершений довгий сезон із багатьма вправами: найтісніший випадок для підсумків і прогресу.
+function finishedSave() {
+  const at = new Date().toISOString();
+  const s = createSeason({ id: 'done', seed: 5, rules: LONG_SEASON, at, players: ['Максиміліан Ко', 'Костянтин Дру'].map((name) => ({ name, best: { pushups: 30, plank: 60 } })) });
+  let id = 0;
+  while (!s.over) {
+    for (const p of [0, 1]) {
+      for (const e of EXERCISES.filter((_, i) => i % 3 === 0)) act(s, { t: 'set', p, id: 's' + id++, ex: e.id, name: e.name, group: e.group, unit: e.unit, kg: e.kg ? 100 + s.turn * 2.5 : 0, n: 10 + s.turn, day: 'd' + s.turn, at });
+      act(s, { t: 'pushups', p, n: 100, day: 'd' + s.turn, at });
+      act(s, { t: 'orders', p, list: [], at });
+    }
+    act(s, { t: 'reveal', at });
+  }
+  return { ...blankSave(), rev: 1, savedAt: 1, state: s, archive: [seasonLog(s, false)] };
+}
+
 async function sizes() {
+  const done = JSON.stringify(finishedSave());
   const bad = [];
   await Promise.all([[320, 640, 'dark'], [360, 740, 'light'], [412, 915, 'dark'], [740, 360, 'light'], [1280, 800, 'dark']].map(async ([width, height, theme]) => {
     const page = await open({ width, height, theme });
@@ -197,11 +218,14 @@ async function sizes() {
       const found = await page.evaluate(() => {
         const all = [...document.querySelectorAll('#app *')], box = (e) => e.getBoundingClientRect();
         const text = (e) => e.textContent.trim().slice(0, 24);
+        const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        const nums = [...document.querySelectorAll('.cb em')];
         return [
           document.documentElement.scrollWidth > innerWidth && 'сторінка ширша за екран',
           ...all.filter((e) => e.matches('button') && box(e).width && (box(e).height < 43.5 || box(e).width < 43.5)).map((e) => 'мала кнопка: ' + text(e)),
           ...all.filter((e) => e.matches('button, h1, h2, h3, p, b, small, td, th') && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline' && !e.closest('.scroll')).map((e) => 'обрізано: ' + text(e)),
           ...all.filter((e) => !e.closest('svg') && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) && parseFloat(getComputedStyle(e).fontSize) < 13).map((e) => 'дрібно: ' + text(e)),
+          ...nums.filter((e, i) => nums.slice(i + 1).some((o) => hit(box(e), box(o)))).map((e) => 'злиплися числа: ' + text(e)),
         ].filter(Boolean);
       });
       bad.push(...found.map((x) => `${width}px ${theme}, ${name}: ${x}`));
@@ -237,6 +261,13 @@ async function sizes() {
     await page.click('main .go');
     await page.click('header .icon');
     await look('меню');
+    await page.evaluate((x) => localStorage.setItem('iron-lands', x), done);
+    await page.reload();
+    assert.match(await page.textContent('h1'), /Сезон завершено/);
+    await look('підсумки');
+    await page.click('header .icon');
+    await page.click('text=Прогрес у вправах');
+    await look('прогрес');
     bad.push(...page.errors);
   }));
   assert.deepEqual(bad, []);

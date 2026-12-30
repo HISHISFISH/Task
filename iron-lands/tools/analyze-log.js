@@ -1,4 +1,5 @@
 // Розбір журналу сезону: node tools/analyze-log.js журнал.json [--bots 400]
+// Приймає журнал, скопійований із гри, або вивантаження колекції seasons зі сторінки Claude.
 // Читає лише сам журнал, тож працює і зі старими сезонами після зміни правил.
 // Наприкінці порівнює сезон із типовими сезонами ботів за тими самими правилами.
 
@@ -14,6 +15,15 @@ const sum = (list) => list.reduce((a, b) => a + b, 0);
 const signed = (x) => (x > 0 ? '+' : '') + x;
 const pct = (x) => signed(Math.round(x * 100)) + '%';
 const table = (head, rows) => [head, head.map(() => '---'), ...rows].map((r) => `| ${r.join(' | ')} |`).join('\n');
+
+// Вивантаження з бази має по запису на рядок, а сам журнал лежить у полі data.
+export function readLogs(text) {
+  const parse = (x) => { const o = JSON.parse(x); return o.data || o; };
+  let list;
+  try { list = [parse(text)]; } catch { list = text.trim().split('\n').map(parse); }
+  return list.filter((l) => l.format === 'iron-lands-log')
+    .sort((a, b) => String(a.season.startedAt).localeCompare(String(b.season.startedAt)));
+}
 
 // Звідки взялися жетони, на що пішли і скільки згоріло понад запас.
 export function economy(log, p) {
@@ -146,15 +156,14 @@ export function report(log, typical = null) {
 if (process.argv[1]?.endsWith('analyze-log.js')) {
   const file = process.argv[2];
   if (!file) { console.error('Вкажіть файл: npm run analyze -- журнал.json'); process.exit(1); }
-  const log = JSON.parse(readFileSync(file, 'utf8'));
-  if (log.format !== 'iron-lands-log') { console.error('Це не журнал «Залізних земель»'); process.exit(1); }
+  const logs = readLogs(readFileSync(file, 'utf8'));
+  if (!logs.length) { console.error('Тут немає журналу «Залізних земель»'); process.exit(1); }
   const i = process.argv.indexOf('--bots');
   const n = i < 0 ? 400 : +process.argv[i + 1];
-  let typical = null;
-  if (n && log.season.over) {
-    const pool = makePool();
-    typical = (await pool.match({ n, rules: log.rules, keep: true, seed: 4242 })).runs;
-    await pool.close();
+  const pool = n ? makePool() : null;
+  for (const log of logs) {
+    const typical = pool && log.season.over ? (await pool.match({ n, rules: log.rules, keep: true, seed: 4242 })).runs : null;
+    console.log(report(log, typical) + '\n');
   }
-  console.log(report(log, typical));
+  await pool?.close();
 }

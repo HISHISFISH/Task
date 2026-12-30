@@ -25,7 +25,7 @@
   --line: light-dark(#c4dad7, #2b606a);
   --red: #c23f29;
   --blue: #3657c4;
-  --bar0: light-dark(#c23f29, #f07a62);
+  --bar0: light-dark(#c23f29, #f58c76);
   --bar1: light-dark(#3657c4, #8ea8ff);
   --go: #ffc72f;
   --goink: #2b1f00;
@@ -220,18 +220,19 @@ legend { float: left; width: 100%; font: 400 18px var(--big); padding: 8px 0 0; 
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { padding: 8px 6px; text-align: right; border-bottom: 1px solid var(--foam); }
 th:first-child { text-align: left; font-weight: 600; border-radius: 0; }
-.chart { display: flex; gap: 6px; height: 170px; background: var(--panel); color: var(--ink); border-radius: 14px; padding: 26px 10px 6px; }
+.chart { display: flex; gap: 6px; height: 190px; background: var(--panel); color: var(--ink); border-radius: 14px; padding: 42px 10px 6px; }
 .chart.long { min-width: 640px; }
 .stack { display: grid; gap: 10px; }
 .cg { flex: 1; display: grid; grid-template-rows: 1fr auto; text-align: center; }
-.cb { display: flex; align-items: flex-end; justify-content: center; gap: 2px; border-bottom: 1px solid var(--line); }
-.cb i { flex: 1; max-width: 34px; position: relative; border-radius: 4px 4px 0 0; }
+.cb { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 2px; border-bottom: 1px solid var(--line); }
+.cb i { flex: 1; max-width: 34px; border-radius: 4px 4px 0 0; }
 .b0 { background: var(--bar0); } .b1 { background: var(--bar1); }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-weight: 500; }
 .legend span { display: flex; align-items: center; gap: 7px; }
 .legend i { width: 16px; height: 16px; border-radius: 4px; box-shadow: 0 0 0 2px #fff; }
-.cb em { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font: 500 13px Rubik, sans-serif; }
-.prog li { display: grid; grid-template-columns: 1fr 72px 56px; gap: 10px; align-items: center; background: var(--panel); color: var(--ink); padding: 10px 14px; }
+.cb span { position: absolute; inset-inline: 0; padding-bottom: 3px; display: grid; justify-items: center; font: 600 13px/1.15 Rubik, sans-serif; }
+.cb em { font-style: normal; } .t0 { color: var(--bar0); } .t1 { color: var(--bar1); }
+.prog li { display: grid; grid-template-columns: minmax(0, 1fr) 60px 76px; gap: 10px; align-items: center; background: var(--panel); color: var(--ink); padding: 10px 14px; }
 .prog li + li { border-top: 1px solid var(--line); }
 .prog li:first-child { border-radius: 14px 14px 0 0; } .prog li:last-child { border-radius: 0 0 14px 14px; } .prog li:only-child { border-radius: 14px; }
 .prog small { display: block; color: var(--dim); }
@@ -2109,10 +2110,13 @@ function progressList(items, limit = 99) {
 function loadChart(rows, key, title, show = (v) => v) {
   const max = Math.max(...rows.flat().map((t) => t[key]), 0);
   if (!max) return '';
-  return `<h3>${title}</h3><div class="scroll"><div class="chart${rows[0].length > 6 ? ' long' : ''}">${rows[0].map((_, i) => `<div class="cg"><div class="cb">${[0, 1].map((p) => {
-    const v = rows[p][i]?.[key] || 0;
-    return `<i class="b${p}" style="height:${(v / max) * 100}%"><em>${v ? show(v) : ''}</em></i>`;
-  }).join('')}</div><small>${rows[0][i].turn}</small></div>`).join('')}</div></div>`;
+  const group = (_, i) => {
+    const v = [0, 1].map((p) => rows[p][i]?.[key] || 0), top = Math.max(...v);
+    // Числа одне під одним над вищим стовпчиком: поруч вони на вузькому екрані злипалися б.
+    const nums = top ? `<span style="bottom:${(top / max) * 100}%">${v.map((x, p) => `<em class="t${p}">${show(x)}</em>`).join('')}</span>` : '';
+    return `<div class="cg"><div class="cb">${v.map((x, p) => `<i class="b${p}" style="height:${(x / max) * 100}%"></i>`).join('')}${nums}</div><small>${rows[0][i].turn}</small></div>`;
+  };
+  return `<h3>${title}</h3><div class="scroll"><div class="chart${rows[0].length > 6 ? ' long' : ''}">${rows[0].map(group).join('')}</div></div>`;
 }
 
 // Запасний шлях, якщо телефон не дав ні скопіювати, ні зберегти: текст можна виділити вручну.

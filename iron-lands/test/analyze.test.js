@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { playSeason } from '../sim/play.js';
 import { seasonLog } from '../src/log.js';
-import { economy, sorties, report } from '../tools/analyze-log.js';
+import { economy, sorties, report, readLogs } from '../tools/analyze-log.js';
 import { TOKENS } from '../src/rules.js';
 
 const season = (seed, more = {}) => JSON.parse(JSON.stringify(seasonLog(playSeason({ seed, keep: true, ...more }))));
@@ -34,4 +34,14 @@ test('звіт друкується для повного, незавершен�
   const part = { ...log, turns: log.turns.slice(0, 2), season: { ...log.season, over: false, turnsPlayed: 2 } };
   assert.match(report(part), /Сезон не завершено/);
   assert.match(report({ ...log, turns: [] }), /Жодного ходу/);
+});
+
+test('журнал читається і з гри, і з вивантаження бази', () => {
+  const [a, b] = [season(1), season(2)];
+  a.season.startedAt = '2027-01-20'; b.season.startedAt = '2027-01-04';
+  const row = (l) => JSON.stringify({ id: l.season.id, version: 1, data: l });
+  assert.deepEqual(readLogs(JSON.stringify(a, null, 2)), [a]);
+  assert.deepEqual(readLogs(row(a)), [a]);
+  assert.deepEqual(readLogs(`${row(a)}\n${row(b)}\n`), [b, a]);
+  assert.deepEqual(readLogs('{"game":1}'), []);
 });
