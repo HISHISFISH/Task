@@ -1,5 +1,5 @@
 // Перевірка балансу: npm run sim
-// Проганяє тисячі сезонів між ботами й друкує таблиці. Близько хвилини на 4 ядрах.
+// Проганяє тисячі сезонів між ботами й друкує таблиці. Півтори хвилини на 4 ядрах.
 
 import { makePool } from './pool.js';
 import { SPLITS } from '../src/bots.js';
@@ -42,6 +42,10 @@ const values = (rules, n) => Promise.all([
   share({ spark: 1 }, { spark: 0.55 }, n, rules),   // приблизно одна вилазка різниці за хід
 ]);
 
+// Частка перемог A за першої версії правил і за нинішньої.
+const compare = async (title, a, b) =>
+  [title, ...(await Promise.all([FIRST_DRAFT, {}].map((rules) => share(a, b, 600, rules)))).map(pc)];
+
 async function exploit() {
   const rng = makeRng(2026);
   const rnd = (lo, hi) => +(lo + rng() * (hi - lo)).toFixed(2);
@@ -62,7 +66,7 @@ async function exploit() {
 const [now, long, before, after, splits, habits, broken] = await Promise.all([
   overview({}), overview(LONG_SEASON),
   values(FIRST_DRAFT, 800), values({}, 1000),
-  Promise.all(Object.keys(SPLITS).slice(1).map(async (k) => [k, pc(await share({ split: k }, {}, 600))])),
+  Promise.all(Object.keys(SPLITS).slice(1).map((k) => compare(k, { split: k }, {}))),
   Promise.all([
     ['9–12 підходів за хід проти 12–15', { volume: [9, 12] }, {}],
     ['8–9 підходів проти 12–15', { volume: [8, 9] }, {}],
@@ -71,7 +75,7 @@ const [now, long, before, after, splits, habits, broken] = await Promise.all([
     ['норма віджимань щодня проти 30% днів', { spark: 1 }, { spark: 0.3 }],
     ['рекорд щоходу проти жодного', { record: 1 }, { record: 0 }],
     ['ходи навмання проти обдуманих', { sloppy: true }, {}],
-  ].map(async ([k, a, b]) => [k, pc(await share(a, b, 600))])),
+  ].map(([k, a, b]) => compare(k, a, b))),
   exploit(),
 ]);
 
@@ -88,8 +92,8 @@ table('Сезон загалом', ['Показник', '6 ходів', '12 хо
 table(`Ціна одного зайвого жетона щоходу: частка перемог (похибка ±${err(800)})`,
   ['Правила', 'ноги', 'груди', 'спина', 'прес', 'джокер', 'вилазка'],
   [['перша версія', ...before.map(pc)], ['після правок', ...after.map(pc)]]);
-table(`Розподіл тренувань проти рівного (похибка ±${err(600)})`, ['Розподіл', 'Перемоги'], splits);
-table(`Звички (похибка ±${err(600)})`, ['Хто проти кого', 'Перемоги першого'], habits);
+table(`Розподіл тренувань проти рівного (похибка ±${err(600)})`, ['Розподіл', 'Перша версія', 'Після правок'], splits);
+table(`Звички (похибка ±${err(600)})`, ['Хто проти кого', 'Перша версія', 'Після правок'], habits);
 table(`Пошук зламаної стратегії: ${broken.tried} випадкових, найкращі проти рівного тренування`,
   ['Ноги/груди/спина/прес', 'Перемоги'], broken.best.map(({ c, s }) => [c.split.join('/'), pc(s)]));
 

@@ -12,6 +12,6 @@
     "check-ui": "npm run -s build && node tools/check-ui.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   }
 }
