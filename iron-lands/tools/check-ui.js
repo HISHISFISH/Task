@@ -1,6 +1,6 @@
 // Перевірка сторінки в справжньому браузері: npm run check-ui
 // Потрібен Playwright із Chromium (у хмарних сесіях Claude Code він уже є).
-// Три сценарії йдуть паралельно: сезон на двох, збереження в базі Claude, розміри екранів.
+// Сценарії йдуть паралельно: сезон на двох, збереження в базі Claude, старт після бота, розміри екранів.
 
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
@@ -193,6 +193,41 @@ async function cloudSaves() {
   return 'збереження: база, очищений телефон, без мережі, без прав';
 }
 
+// Після проби проти бота починають сезон удвох: вигадані числа бота не мають туди потрапити.
+async function botThenReal() {
+  const page = await open();
+  await page.click('text=Спробувати проти бота');
+  for (let turn = 1; turn <= 2; turn++) {
+    await page.click('button.seat.p0');
+    await page.click('text=Розкласти порівну');
+    await tab(page, 3);
+    // Накази не віддаємо, тож на другому ході запас переповниться.
+    const said = await page.$$eval('.burn', (x) => x.map((e) => e.textContent.replace(/^.*?:/, '')).join(''));
+    await page.click('[data-do=confirm]');
+    await reveal(page);
+    const { state } = await saved(page);
+    const lost = Object.values(state.turns.at(-1).left[0]).reduce((a, n) => a + Math.max(0, n - state.rules.saveCap), 0);
+    assert.equal((said.match(/\d+/g) || []).reduce((a, n) => a + +n, 0), lost, `хід ${turn}: попередження про втрату жетонів правдиве`);
+    assert.ok(turn === 1 || lost > 0);
+  }
+  await page.click('header .icon');
+  await page.click('text=Почати новий сезон');
+  await page.click('text=Так, новий сезон');
+  assert.deepEqual(await page.$$eval('fieldset input', (x) => x.map((e) => e.value)), ['', '', '', '', '', ''], 'поля нового сезону порожні');
+  await page.fill('#f-name0', 'Олег');
+  await page.fill('#f-name1', 'Ян');
+  await page.click('[data-do=start]');
+  assert.match(await page.textContent('#toast'), /віджимань для обох/);
+  await page.fill('#f-push0', '40');
+  await page.fill('#f-push1', '25');
+  await page.click('[data-do=start]');
+  const { state, archive, bot } = await saved(page);
+  assert.deepEqual([state.turn, state.mode, bot, archive.length], [1, 'real', false, 1]);
+  assert.deepEqual(state.players.map((x) => x.norm), [24, 15]);
+  assert.deepEqual(page.errors, []);
+  return 'перехід від бота до сезону удвох, попередження про втрату жетонів';
+}
+
 // Завершений довгий сезон із багатьма вправами: найтісніший випадок для підсумків і прогресу.
 function finishedSave() {
   const at = new Date().toISOString();
@@ -274,7 +309,7 @@ async function sizes() {
   return 'екрани 320, 360, 412, 740 і 1280 px в обох темах';
 }
 
-const results = await Promise.allSettled([wholeSeason(), cloudSaves(), sizes()]);
+const results = await Promise.allSettled([wholeSeason(), cloudSaves(), botThenReal(), sizes()]);
 await browser.close();
 for (const r of results) console.log(r.status === 'fulfilled' ? `ок    ${r.value}` : `ЗБІЙ  ${r.reason.message}`);
 process.exitCode = results.every((r) => r.status === 'fulfilled') ? 0 : 1;

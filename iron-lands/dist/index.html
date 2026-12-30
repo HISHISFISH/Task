@@ -1988,6 +1988,13 @@ function sheet(s, p) {
 <p>${n ? orderInfo(s, p, h) : 'Не вистачає жетонів на цей наказ.'}</p></div>`;
 }
 
+// Що пропаде, якщо підтвердити накази просто зараз.
+function burnNote(s, p) {
+  const left = remains(s, p), last = s.turn === s.rules.turns;
+  const lost = TOKENS.map((t) => [t, last ? left[t] : left[t] - s.rules.saveCap]).filter(([, n]) => n > 0);
+  return lost.length ? `<p class="why burn">${last ? 'Останній хід. Без діла пропадуть' : `Понад запас (${s.rules.saveCap} кожного типу) пропадуть`}: ${lost.map(([t, n]) => tokens(n, t)).join(', ')}.</p>` : '';
+}
+
 function tabOrders(s, p) {
   cleanDraft(s, p);
   const list = draftList(p);
@@ -1996,6 +2003,7 @@ function tabOrders(s, p) {
 ${mapSvg(s.layout, s.board, { rules: s.rules, gold: goldHex(s), hide: hider(s, p), me: p, can: new Set(orderCan(s, p)), sel: ui.sel, orders: draft(p), act: 'hex' })}
 ${sheet(s, p)}
 ${list.length ? `<h2>Ваші накази</h2><ul class="sets">${list.map((o) => `<li><div><b>${VERB[o.t]} ${target(o.h)}</b><small>${o.t === 'take' ? `марш ${o.n}` : o.t === 'fort' ? `захист ${o.n}` : `атака ${o.n}${r.attackMarch ? `, марш ${r.attackMarch}` : ''}`}</small></div>${iconBtn('close', 'Прибрати наказ', 'drop', { h: o.h })}</li>`).join('')}</ul>` : ''}
+${burnNote(s, p)}
 ${btn(list.length ? 'Підтвердити накази' : 'Підтвердити без наказів', 'confirm', {}, 'go')}
 <p class="note">До розкриття накази можна змінити. Нестачу жетона покриває резерв (${r.reserveRate} за 1), потім джокери. Невитрачене переходить далі, до ${r.saveCap} кожного типу.</p>`;
 }
@@ -2268,12 +2276,15 @@ const DO = {
   sure: ({ k }) => { ui.sure = k || null; render(); },
 
   new({ mode }) {
-    const old = S()?.players || save.archive.at(-1)?.players;
     if (mode === 'bot') return DO.start({ bot: true });
-    const v = (p, k, d) => old?.[p]?.best?.[k] || d;
+    // Рекорди підставляємо лише зі справжнього сезону: у пробі й проти бота числа вигадані.
+    const real = S()?.mode === 'real' ? S().players : save.archive.filter((l) => l.season.mode === 'real').at(-1)?.players;
+    const people = S() && !save.bot ? S().players : real;
+    const name = (p) => people?.[p].name || '';
+    const best = (p, k) => real?.find((x) => x.name === name(p))?.best[k] || '';
     go('setup', { setup: {
-      name0: old && !save.bot ? old[0].name : '', name1: old && !save.bot ? old[1].name : '',
-      push0: v(0, 'pushups', ''), push1: v(1, 'pushups', ''), plank0: v(0, 'plank', ''), plank1: v(1, 'plank', ''),
+      name0: name(0), name1: name(1),
+      push0: best(0, 'pushups'), push1: best(1, 'pushups'), plank0: best(0, 'plank'), plank1: best(1, 'plank'),
       hand0: 0, hand1: 0, long: false, trial: mode === 'trial',
     } });
   },
