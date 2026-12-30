@@ -1,0 +1,17 @@
+{
+  "name": "iron-lands",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Залізні землі: покрокова гра на двох, де ресурси дають лише тренування",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "sim": "node sim/run.js",
+    "build": "node tools/build.js",
+    "analyze": "node tools/analyze-log.js",
+    "check-ui": "npm run -s build && node tools/check-ui.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
